@@ -2,616 +2,586 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Etiquetas — Picking VAROSA</title>
-<script src="https://static.zohocdn.com/creator/widgets/version/2.0/widgetsdk-min.js"></script>
-<style>
-/* ============================================================
-   Widget "Etiquetas" · Picking VAROSA · v0.4 · 08-Dic-2026 (la nota de la OV)
-   Etiquetas manuales para lo que no pasa por la Pantalla de Alisto:
-     1. Alisto manual  -> saldos a favor, sustitutos, pedidos alistados a
-                          mano. Usa la MISMA pagina de etiquetas del alisto
-                          (impresora de etiquetas 4x2").
-     2. Encomienda     -> envia / recibe / transporte / guia / FRAGIL.
-                          Hoja carta en la Epson, 2 por hoja.
-     3. Norteñas       -> producto + registro del Ministerio de Salud
-                          (campo nuevo del articulo en Books). Hoja carta.
-     4. Texto libre    -> FRAGIL, ESTE LADO ARRIBA o lo que escriban.
-   Servidor: extrasBodega v1.2 (API PICK_Extras), acciones etq_documento
-   (trae cliente, ruta, direccion y productos desde la OV o la factura) y
-   etq_registrar (una fila en LogPicking por impresion, Accion "Etiqueta
-   Manual"). Si el servidor no contesta, igual se puede llenar a mano e
-   imprimir: el registro se pierde y queda en el diagnostico.
-   Decisiones de Jeank del 8-oct (16:20): autollenado desde OV/factura,
-   registro sanitario en Books, registro en LogPicking, la app de Orlando
-   se retira cuando esta funcione.
+<title>Etiquetas VAROSA</title>
 
-   QUE CAMBIA EN v0.4 (8-dic-2026, decision de Jeank: opcion A)
-   El caso: SO-27514 ("GUACIMO CENTRO") y SO-27515 ("TURRIALBA -SE DEJA
-   EN LA SELVA") se alistaron en la Pantalla de Alisto, pero las etiquetas
-   se imprimieron desde "Alisto manual" (Michael alista en otro punto de la
-   bodega) y salieron SIN la nota: "Traer datos" no la traia.
-   - Con extrasBodega v1.5, etq_documento devuelve "notas" (las notas de
-     la OV o de la factura en Books). En "Alisto manual" y en "Encomienda",
-     "Traer datos" las pone en el campo Notas si el campo esta vacio. Si
-     ya tenia texto escrito a mano, no lo pisa: avisa que la OV trae otra
-     nota para que la revisen.
-   - Con extrasBodega v1.4 o anterior no llega "notas" y todo funciona
-     igual que v0.3.
-   LO QUE NO CAMBIA: todo lo demas, linea por linea.
-   ============================================================ */
-:root{
-  --azul:#325895; --azul2:#4672b1; --cian:#15c9e4; --ambar:#ffad00;
-  --tinta:#1b2430; --gris:#5b6b7c; --linea:#dde4ec; --fondo:#f4f7fb;
-  --ok:#1b7f4b; --err:#b3261e;
-}
-*{box-sizing:border-box}
-html,body{margin:0;padding:0}
-body{font-family:Montserrat,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif; background:var(--fondo); color:var(--tinta); font-size:15px; line-height:1.45}
-.topbar{display:flex; align-items:center; gap:10px; background:var(--azul); color:#fff; padding:12px 16px; position:sticky; top:0; z-index:5}
-.marca{font-weight:700; margin-right:auto}
-.marca span{color:var(--cian)}
-.badge{display:inline-flex; align-items:center; min-height:36px; padding:0 12px; border-radius:18px; background:rgba(255,255,255,.14); font-size:12px; font-weight:700; border:1px solid rgba(255,255,255,.28)}
-main{max-width:900px; margin:0 auto; padding:14px 16px 30px}
-.tabs{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin:0 0 14px}
-.tab{min-height:56px; border:1px solid var(--linea); background:#fff; border-radius:12px; font-family:inherit; font-size:14px; font-weight:700; color:var(--azul); cursor:pointer; padding:6px}
-.tab small{display:block; font-size:11px; font-weight:600; color:var(--gris)}
-.tab.on{background:var(--azul); color:#fff; border-color:var(--azul)}
-.tab.on small{color:#dbe6f5}
-.tarjeta{background:#fff; border:1px solid var(--linea); border-radius:14px; padding:16px; margin:0 0 14px}
-.tarjeta h2{margin:0 0 4px; font-size:17px; color:var(--azul)}
-.tarjeta .ayuda{margin:0 0 12px; font-size:13px; color:var(--gris)}
-.grid{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 14px}
-.campo{display:flex; flex-direction:column; gap:4px}
-.campo.ancho{grid-column:1 / -1}
-label{font-size:13px; font-weight:700; color:var(--gris)}
-label .req{color:var(--err)}
-input[type=text],input[type=number],textarea,select{font-family:inherit; font-size:16px; color:var(--tinta); background:var(--fondo); border:1px solid var(--linea); border-radius:10px; padding:10px 12px; min-height:46px; width:100%}
-textarea{min-height:70px; resize:vertical}
-input:focus,textarea:focus,select:focus{outline:2px solid var(--cian); border-color:var(--cian)}
-.falta{border-color:var(--err)!important; background:#fff6f5!important}
-.docRow{display:flex; gap:8px; align-items:flex-end; flex-wrap:wrap}
-.docRow .campo{flex:1 1 200px}
-.btn{min-height:46px; padding:0 16px; border-radius:10px; border:1px solid var(--linea); background:#fff; font-family:inherit; font-size:15px; font-weight:700; color:var(--azul); cursor:pointer}
-.btn.pri{background:var(--azul); color:#fff; border-color:var(--azul)}
-.btn.ok{background:var(--ok); color:#fff; border-color:var(--ok)}
-.btn:disabled{opacity:.5; cursor:not-allowed}
-.chk{display:flex; align-items:center; gap:10px; min-height:46px; font-weight:700}
-.chk input{width:24px; height:24px}
-.rapidos{display:flex; flex-wrap:wrap; gap:8px; margin:0 0 10px}
-.rapidos .btn{min-height:40px; font-size:13px}
-.aviso{border-radius:10px; padding:10px 12px; margin:0 0 12px; font-size:14px}
-.aviso.ok{background:#e8f5ee; color:#155c38}
-.aviso.err{background:#fdecea; color:#8a1c14}
-.aviso.warn{background:#fff6e5; color:#5c3d00}
-.aviso.info{background:#eaf2fb; color:#1f3a63}
-.oculto{display:none!important}
-.acciones{display:flex; flex-wrap:wrap; gap:10px; margin-top:14px}
-.prods{display:flex; flex-direction:column; gap:10px}
-.prod{border:1px solid var(--linea); border-radius:12px; padding:10px 12px; background:#fbfcfe}
-.prod.off{opacity:.55}
-.prod .cab{display:flex; gap:10px; align-items:flex-start}
-.prod .cab b{flex:1; font-size:15px}
-.prod .grid3{display:grid; grid-template-columns:2fr 1fr 1fr 80px; gap:8px; margin-top:8px}
-.prod .grid3 input{min-height:42px; font-size:15px}
-.prod .sinreg{color:var(--err); font-size:12px; font-weight:700}
-.urlBox{margin-top:12px; padding:10px; background:#fff6e5; border-radius:10px; font-size:13px}
-.urlBox textarea{margin-top:8px; font-size:12px; min-height:60px}
-details.diag{margin-top:20px; background:#fff; border:1px solid var(--linea); border-radius:12px; padding:10px 14px; font-size:13px}
-details.diag summary{cursor:pointer; font-weight:700; color:var(--gris); min-height:32px}
-details.diag pre{white-space:pre-wrap; word-break:break-word; font-size:11px; max-height:260px; overflow:auto}
-@media (max-width:560px){
-  .tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .grid{grid-template-columns:1fr}
-  .prod .grid3{grid-template-columns:1fr 1fr}
-}
-</style>
-</head>
-<body>
-<div class="topbar"><div class="marca">Picking <span>VAROSA</span> · Etiquetas</div><span class="badge" id="badgeVer">Etiquetas v0.4</span></div>
-<main>
-  <div id="avisoTop" class="aviso oculto"></div>
-  <div class="tabs" id="tabs"></div>
-  <div id="cuerpo"></div>
-  <details class="diag" id="diag"><summary>Diagnóstico (para soporte)</summary>
-    <div>Servidor: <span id="d_ext">—</span> · Usuario: <span id="d_usr">—</span></div>
-    <button type="button" class="btn" id="btnCopiarDiag" style="margin-top:8px">Copiar diagnóstico</button>
-    <pre id="d_log"></pre>
-  </details>
-</main>
 <script>
+/* ===== VAROSA - 18 set 2026 - corrige direcciones codificadas dos veces =====
+   El widget de Alisto manda los datos codificados una vez, pero Zoho vuelve a
+   codificar la direccion al abrir la pestana, y el nombre del cliente salia
+   impreso como JOHNNY%20ROMERO%20BARRIENTOS.
+   Este bloque arregla la direccion ANTES de que el resto de la pagina la lea.
+   Solo actua si el valor trae la huella de la doble codificacion (%25 mas dos
+   caracteres hexadecimales); si la direccion viene bien, no la toca.
+   No modifica nada del codigo que sigue. */
 (function(){
-"use strict";
-var VERSION = "0.4";
-var WORKSPACE = "varosa";
-var API = "PICK_Extras";
-var TIMEOUT_MS = 45000;
-var URL_ALISTO = "https://jvalverdevarosa-sys.github.io/varosa-etiquetas/";
-var URL_CARTA = "https://jvalverdevarosa-sys.github.io/varosa-etiquetas/imprimir.html";
-var CLAVE_REMITENTE = "varosa_etq_remitente_v1";
-var TRANSPORTES = ["Correos de Costa Rica", "Encomienda en bus", "Transporte del cliente", "Mensajería privada"];
-
-var TIPOS = [
-  { id:"alisto", titulo:"Alisto manual", sub:"impresora de etiquetas",
-    ayuda:"Para pedidos alistados fuera de la Pantalla de Alisto (saldos a favor, sustitutos). Sale la misma etiqueta del alisto: una por bulto." },
-  { id:"encomienda", titulo:"Encomienda", sub:"Epson · 2 por hoja",
-    ayuda:"Para envíos por encomienda. Sale una etiqueta por bulto, dos por hoja carta. Cortá por la línea punteada." },
-  { id:"nortenas", titulo:"Norteñas", sub:"Etiquetas 4×2 · registro MS",
-    ayuda:"Producto con su número de registro del Ministerio de Salud. El número sale del artículo en Books; si falta, se puede escribir acá." },
-  { id:"libre", titulo:"Texto libre", sub:"FRÁGIL y otros",
-    ayuda:"Un texto grande: FRÁGIL, ESTE LADO ARRIBA o lo que necesités." }
-];
-var CAMPOS = {
-  alisto: [
-    { k:"documento", t:"Documento (OV o factura)", ph:"SO-12345 o vacío" },
-    { k:"cliente", t:"Cliente", req:true, ancho:true },
-    { k:"ruta", t:"Ruta", req:true },
-    { k:"bultos", t:"Bultos", req:true, tipo:"number" },
-    { k:"notas", t:"Notas (salen en la etiqueta)", ancho:true, area:true, ph:"Ej.: saldo a favor · sustituto de …" }
-  ],
-  encomienda: [
-    { k:"rem_nombre", t:"Envía", req:true },
-    { k:"rem_telefono", t:"Teléfono de quien envía" },
-    { k:"rem_direccion", t:"Dirección de quien envía", ancho:true },
-    { k:"cliente", t:"Recibe (nombre)", req:true, ancho:true },
-    { k:"atencion", t:"Atención a" },
-    { k:"telefono", t:"Teléfono de quien recibe", req:true },
-    { k:"direccion", t:"Dirección de entrega", req:true, ancho:true, area:true },
-    { k:"lugar", t:"Provincia / cantón / distrito" },
-    { k:"documento", t:"Documento (OV o factura)" },
-    { k:"transporte", t:"Transporte", lista:true },
-    { k:"guia", t:"Número de guía" },
-    { k:"bultos", t:"Bultos", req:true, tipo:"number" },
-    { k:"fragil", t:"Marcar como FRÁGIL", chk:true },
-    { k:"notas", t:"Notas", ancho:true, area:true }
-  ],
-  nortenas: [
-    { k:"cliente", t:"Cliente", ancho:true, req:true },
-    { k:"documento", t:"Documento (OV o factura)" },
-    { k:"tamano", t:"Tamaño", sel:[["4x2","Impresora de etiquetas 4×2\""],["media","Media carta (2 por hoja)"],["cuarto","Cuarto de hoja (4 por hoja)"]] }
-  ],
-  libre: [
-    { k:"texto", t:"Texto", req:true, ancho:true, ph:"FRÁGIL" },
-    { k:"tamano", t:"Tamaño", sel:[["4x2","Impresora de etiquetas 4×2\""],["media","Media carta (2 por hoja)"],["carta","Hoja carta completa"]] },
-    { k:"copias", t:"Copias", tipo:"number" }
-  ]
-};
-
-var E = {
-  tipo:"alisto",
-  datos:{ alisto:{ bultos:"1" }, encomienda:{ bultos:"1", transporte:"" }, nortenas:{ tamano:"4x2" }, libre:{ tamano:"4x2", copias:"1" } },
-  productos:[],
-  buscando:false, imprimiendo:false, ultimaUrl:"", usuario:"", servidor:""
-};
-var LOG = [];
-
-function $(id){ return document.getElementById(id); }
-function esc(t){ return String(t == null ? "" : t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
-function log(t){ LOG.push(new Date().toTimeString().slice(0,8) + " " + t); if(LOG.length > 60){ LOG.shift(); } $("d_log").textContent = LOG.join("\n"); }
-function aviso(html, cls){
-  var a = $("avisoTop");
-  if(!html){ a.className = "aviso oculto"; a.innerHTML = ""; return; }
-  a.className = "aviso " + (cls || "info"); a.innerHTML = html;
-}
-function limpio(t){ return String(t == null ? "" : t).replace(/[\r\n\t]+/g, " ").replace(/\s+/g, " ").trim(); }
-
-function conTimeout(promesa, ms, etiqueta){
-  return new Promise(function(resolve, reject){
-    var listo = false;
-    var t = setTimeout(function(){ if(listo) return; listo = true; reject({ code:"TIMEOUT", message:etiqueta + " no respondió" }); }, ms);
-    Promise.resolve(promesa).then(
-      function(v){ if(listo) return; listo = true; clearTimeout(t); resolve(v); },
-      function(e){ if(listo) return; listo = true; clearTimeout(t); reject(e); });
-  });
-}
-function desempacar(resp){
-  var r = resp;
-  for(var i=0;i<3;i++){
-    if(r && typeof r === "object"){
-      if(r.result !== undefined){ r = r.result; continue; }
-      if(r.response !== undefined){ r = r.response; continue; }
-      if(r.data !== undefined && r.code === undefined){ r = r.data; continue; }
-      if(r.output !== undefined){ r = r.output; continue; }
-    }
-    break;
-  }
-  if(typeof r === "string"){ try{ return JSON.parse(r); }catch(e){ return { code:500, mensaje:"Respuesta no interpretable" }; } }
-  return r || { code:500, mensaje:"El servidor no devolvió nada" };
-}
-/* nunca rechaza */
-function llamar(accion, datosObj){
-  var payload = { accion:accion, ov_id:"", datos: datosObj ? JSON.stringify(datosObj) : "" };
-  var cfg = { api_name:API, http_method:"POST", workspace_name:WORKSPACE, content_type:"application/json", payload:payload };
-  var p;
-  try{ p = ZOHO.CREATOR.DATA.invokeCustomApi(cfg); }
-  catch(e){ log(accion + " EXCEPCION " + (e && e.message)); return Promise.resolve({ error:e }); }
-  return conTimeout(p, TIMEOUT_MS, accion).then(function(cruda){
-    var r = desempacar(cruda);
-    log(accion + " -> " + (r && r.code) + " " + (r && (r.mensaje || "")));
-    if(r && r.version){ E.servidor = "extrasBodega v" + r.version; $("d_ext").textContent = E.servidor; }
-    if(r && r.usuario){ E.usuario = String(r.usuario); $("d_usr").textContent = E.usuario; }
-    return { r:r };
-  }, function(e){
-    log(accion + " ERROR " + (e && (e.message || e.code)));
-    return { error:e };
-  });
-}
-
-/* ---------------- remitente recordado (solo comodidad) ---------------- */
-function leerRemitente(){
-  try{ var t = localStorage.getItem(CLAVE_REMITENTE); if(t){ return JSON.parse(t) || {}; } }catch(e){}
-  return {};
-}
-function guardarRemitente(d){
-  try{ localStorage.setItem(CLAVE_REMITENTE, JSON.stringify({ rem_nombre:d.rem_nombre || "", rem_telefono:d.rem_telefono || "", rem_direccion:d.rem_direccion || "" })); }catch(e){}
-}
-(function(){
-  var r = leerRemitente(), d = E.datos.encomienda;
-  d.rem_nombre = r.rem_nombre || "Comercializadora VAROSA S.A.";
-  d.rem_telefono = r.rem_telefono || "";
-  d.rem_direccion = r.rem_direccion || "Venecia, San Carlos, Alajuela";
-})();
-
-/* ---------------- pintar ---------------- */
-function pintarTabs(){
-  var h = "";
-  for(var i=0;i<TIPOS.length;i++){
-    var T = TIPOS[i];
-    h += '<button type="button" class="tab' + (E.tipo === T.id ? ' on' : '') + '" data-tipo="' + T.id + '">' + esc(T.titulo) + '<small>' + esc(T.sub) + '</small></button>';
-  }
-  $("tabs").innerHTML = h;
-  var bs = document.querySelectorAll("[data-tipo]");
-  for(var k=0;k<bs.length;k++){
-    bs[k].onclick = function(){ leerForm(); E.tipo = this.getAttribute("data-tipo"); E.ultimaUrl = ""; aviso(""); pintar(); };
-  }
-}
-function htmlCampo(c, d){
-  var v = d[c.k] == null ? "" : d[c.k];
-  var id = "f_" + c.k;
-  var lab = '<label for="' + id + '">' + esc(c.t) + (c.req ? ' <span class="req">*</span>' : '') + '</label>';
-  var h = '<div class="campo' + (c.ancho ? ' ancho' : '') + '">';
-  if(c.chk){
-    return '<div class="campo"><label class="chk"><input type="checkbox" id="' + id + '"' + (v ? ' checked' : '') + '> ' + esc(c.t) + '</label></div>';
-  }
-  if(c.sel){
-    h += lab + '<select id="' + id + '">';
-    for(var i=0;i<c.sel.length;i++){ h += '<option value="' + esc(c.sel[i][0]) + '"' + (v === c.sel[i][0] ? ' selected' : '') + '>' + esc(c.sel[i][1]) + '</option>'; }
-    return h + '</select></div>';
-  }
-  if(c.area){ return h + lab + '<textarea id="' + id + '" placeholder="' + esc(c.ph || "") + '">' + esc(v) + '</textarea></div>'; }
-  h += lab + '<input type="' + (c.tipo === "number" ? "number" : "text") + '" id="' + id + '" value="' + esc(v) + '"' +
-       (c.tipo === "number" ? ' min="1" max="200" inputmode="numeric"' : '') + (c.lista ? ' list="listaTransp"' : '') +
-       ' placeholder="' + esc(c.ph || "") + '" autocomplete="off">';
-  if(c.lista){
-    h += '<datalist id="listaTransp">';
-    for(var j=0;j<TRANSPORTES.length;j++){ h += '<option value="' + esc(TRANSPORTES[j]) + '">'; }
-    h += '</datalist>';
-  }
-  return h + '</div>';
-}
-function pintar(){
-  pintarTabs();
-  var T = null;
-  for(var i=0;i<TIPOS.length;i++){ if(TIPOS[i].id === E.tipo){ T = TIPOS[i]; } }
-  var d = E.datos[E.tipo];
-  var h = '<div class="tarjeta"><h2>' + esc(T.titulo) + '</h2><p class="ayuda">' + esc(T.ayuda) + '</p>';
-  if(E.tipo !== "libre"){
-    h += '<div class="docRow"><div class="campo"><label for="docBuscar">Traer datos de una OV o factura</label>' +
-         '<input type="text" id="docBuscar" placeholder="SO-12345 o número de factura" value="' + esc(d.documento || "") + '" autocomplete="off"></div>' +
-         '<button type="button" class="btn pri" id="btnTraer"' + (E.buscando ? ' disabled' : '') + '>' + (E.buscando ? 'Buscando…' : 'Traer datos') + '</button></div>' +
-         '<div id="docMsg"></div>';
-  } else {
-    h += '<div class="rapidos">';
-    var rap = ["FRÁGIL", "ESTE LADO ARRIBA", "NO APILAR", "MANEJAR CON CUIDADO"];
-    for(var r=0;r<rap.length;r++){ h += '<button type="button" class="btn" data-rapido="' + esc(rap[r]) + '">' + esc(rap[r]) + '</button>'; }
-    h += '</div>';
-  }
-  h += '<div class="grid" style="margin-top:12px">';
-  var cs = CAMPOS[E.tipo];
-  for(var c=0;c<cs.length;c++){ h += htmlCampo(cs[c], d); }
-  h += '</div>';
-  if(E.tipo === "nortenas"){ h += htmlProductos(); }
-  h += '<div class="acciones"><button type="button" class="btn ok" id="btnImprimir"' + (E.imprimiendo ? ' disabled' : '') + '>🖨️ ' +
-       (E.tipo === "alisto" ? 'Imprimir en la impresora de etiquetas' : ((E.tipo === "libre" || E.tipo === "nortenas") ? 'Imprimir' : 'Imprimir en hoja carta')) + '</button>' +
-       '<button type="button" class="btn" id="btnLimpiar">Limpiar</button></div>';
-  if(E.ultimaUrl){
-    h += '<div class="urlBox">Se pidió abrir la página de impresión en otra pestaña. <b>Si no se abrió</b>, copiá esta dirección y abrila en el navegador.' +
-         '<textarea id="txtUrl" readonly>' + esc(E.ultimaUrl) + '</textarea>' +
-         '<div class="acciones" style="margin-top:8px"><button type="button" class="btn" id="btnCopiarUrl">Copiar la dirección</button>' +
-         '<button type="button" class="btn" id="btnReabrir">Volver a abrir</button></div></div>';
-  }
-  h += '</div>';
-  $("cuerpo").innerHTML = h;
-  atar();
-}
-function htmlProductos(){
-  var ps = E.productos;
-  var h = '<h2 style="margin-top:16px;font-size:15px">Productos</h2>';
-  if(ps.length === 0){
-    h += '<p class="ayuda">Traé los datos de la OV o factura para listar sus productos, o agregá uno a mano.</p>';
-  } else {
-    h += '<div class="prods">';
-    for(var i=0;i<ps.length;i++){
-      var P = ps[i];
-      h += '<div class="prod' + (P.incluir ? '' : ' off') + '"><div class="cab">' +
-           '<label class="chk" style="min-height:auto"><input type="checkbox" data-pinc="' + i + '"' + (P.incluir ? ' checked' : '') + '></label>' +
-           '<b><input type="text" data-pcampo="producto" data-pi="' + i + '" value="' + esc(P.producto) + '" placeholder="Producto"></b></div>' +
-           (P.incluir && !P.registro ? '<div class="sinreg">Sin registro en Books: escribilo acá o pedile a Operaciones que lo cargue en el artículo.</div>' : '') +
-           '<div class="grid3">' +
-             '<input type="text" data-pcampo="registro" data-pi="' + i + '" value="' + esc(P.registro) + '" placeholder="Registro MS"' + (P.incluir && !P.registro ? ' class="falta"' : '') + '>' +
-             '<input type="text" data-pcampo="lote" data-pi="' + i + '" value="' + esc(P.lote) + '" placeholder="Lote">' +
-             '<input type="text" data-pcampo="vence" data-pi="' + i + '" value="' + esc(P.vence) + '" placeholder="Vence">' +
-             '<input type="number" min="1" max="100" data-pcampo="copias" data-pi="' + i + '" value="' + esc(P.copias) + '" title="Copias">' +
-           '</div></div>';
-    }
-    h += '</div>';
-  }
-  h += '<div class="acciones"><button type="button" class="btn" id="btnAgregarProd">+ Agregar producto a mano</button></div>';
-  return h;
-}
-
-/* ---------------- leer el formulario ---------------- */
-function leerForm(){
-  var d = E.datos[E.tipo];
-  var cs = CAMPOS[E.tipo];
-  for(var i=0;i<cs.length;i++){
-    var el = $("f_" + cs[i].k);
-    if(!el){ continue; }
-    d[cs[i].k] = cs[i].chk ? el.checked : String(el.value || "");
-  }
-  var ins = document.querySelectorAll("[data-pcampo]");
-  for(var k=0;k<ins.length;k++){
-    var P = E.productos[parseInt(ins[k].getAttribute("data-pi"), 10)];
-    if(P){ P[ins[k].getAttribute("data-pcampo")] = String(ins[k].value || ""); }
-  }
-}
-
-function atar(){
-  if($("btnTraer")){ $("btnTraer").onclick = traerDatos; }
-  if($("docBuscar")){ $("docBuscar").onkeydown = function(ev){ if(ev.key === "Enter"){ ev.preventDefault(); traerDatos(); } }; }
-  if($("btnImprimir")){ $("btnImprimir").onclick = imprimir; }
-  if($("btnLimpiar")){ $("btnLimpiar").onclick = limpiar; }
-  if($("btnAgregarProd")){ $("btnAgregarProd").onclick = function(){ leerForm(); E.productos.push({ producto:"", registro:"", lote:"", vence:"", copias:"1", incluir:true, sku:"", marca:"" }); pintar(); }; }
-  var pi = document.querySelectorAll("[data-pinc]");
-  for(var i=0;i<pi.length;i++){ pi[i].onchange = function(){ leerForm(); E.productos[parseInt(this.getAttribute("data-pinc"),10)].incluir = this.checked; pintar(); }; }
-  var rp = document.querySelectorAll("[data-rapido]");
-  for(var r=0;r<rp.length;r++){ rp[r].onclick = function(){ leerForm(); E.datos.libre.texto = this.getAttribute("data-rapido"); pintar(); }; }
-  if($("btnCopiarUrl")){
-    $("btnCopiarUrl").onclick = function(){
-      var t = $("txtUrl");
-      try{ t.focus(); t.select(); }catch(e){}
-      try{ if(navigator.clipboard){ navigator.clipboard.writeText(E.ultimaUrl); } }catch(e2){}
-    };
-  }
-  if($("btnReabrir")){ $("btnReabrir").onclick = function(){ abrir(E.ultimaUrl); }; }
-}
-
-function limpiar(){
-  var base = { alisto:{ bultos:"1" }, encomienda:{ bultos:"1" }, nortenas:{ tamano:"4x2" }, libre:{ tamano:"4x2", copias:"1" } };
-  if(E.tipo === "encomienda"){
-    var r = E.datos.encomienda;
-    base.encomienda.rem_nombre = r.rem_nombre; base.encomienda.rem_telefono = r.rem_telefono; base.encomienda.rem_direccion = r.rem_direccion;
-  }
-  E.datos[E.tipo] = base[E.tipo];
-  if(E.tipo === "nortenas"){ E.productos = []; }
-  E.ultimaUrl = "";
-  aviso("");
-  pintar();
-}
-
-/* v0.4 · la nota de la OV o factura (extrasBodega v1.5). Solo llena el
-   campo si esta vacio; si ya tenia texto distinto, no lo pisa y avisa.
-   Devuelve el texto extra para el mensaje verde. */
-function ponerNota(d, notaDoc){
-  var nota = limpio(notaDoc);
-  if(nota === ""){ return ""; }
-  var actual = limpio(d.notas);
-  if(actual === ""){ d.notas = nota; return " Trae la nota de la OV: «" + nota + "»."; }
-  if(actual.toUpperCase() === nota.toUpperCase()){ return ""; }
-  return " OJO: la OV trae la nota «" + nota + "» y el campo Notas ya tenía otro texto; no se cambió. Revisalo antes de imprimir.";
-}
-
-/* ---------------- traer datos de Books ---------------- */
-function traerDatos(){
-  if(E.buscando){ return; }
-  leerForm();
-  var doc = String(($("docBuscar") && $("docBuscar").value) || "").trim().toUpperCase().replace(/\s+/g, "");
-  if(doc === ""){ $("docMsg").innerHTML = '<div class="aviso warn" style="margin-top:8px">Escribí el número de OV (SO-12345) o de factura.</div>'; return; }
-  if(/^\d+$/.test(doc) && doc.length <= 6){ doc = "SO-" + doc; }
-  E.buscando = true;
-  pintar();
-  var tipo = E.tipo;
-  llamar("etq_documento", { documento:doc, productos: tipo === "nortenas" }).then(function(x){
-    E.buscando = false;
-    var r = x.r;
-    if(x.error || !r || Number(r.code) !== 3000){
-      pintar();
-      var msg = x.error ? (x.error.code === "TIMEOUT" ? "Books no contestó a tiempo." : "No se pudo consultar.") : String(r.mensaje || ("código " + r.code));
-      if(r && /Accion no reconocida/i.test(String(r.mensaje || ""))){ msg = "Falta publicar extrasBodega v1.2. Mientras tanto llená los datos a mano."; }
-      $("docMsg").innerHTML = '<div class="aviso err" style="margin-top:8px">' + esc(msg) + ' Podés llenar los datos a mano.</div>';
-      return;
-    }
-    var D = r.documento || {};
-    var d = E.datos[tipo];
-    var extra = "";
-    d.documento = D.numero || doc;
-    if(D.cliente){ d.cliente = D.cliente; }
-    if(tipo === "alisto"){
-      if(D.ruta){ d.ruta = D.ruta; }
-      extra += ponerNota(d, D.notas);
-    } else if(tipo === "encomienda"){
-      if(D.direccion){ d.direccion = D.direccion; }
-      var lugar = [D.ciudad, D.provincia].filter(function(z){ return String(z || "").trim() !== ""; }).join(", ");
-      if(lugar){ d.lugar = lugar; }
-      if(D.telefono){ d.telefono = D.telefono; }
-      if(D.atencion){ d.atencion = D.atencion; }
-      extra += ponerNota(d, D.notas);
-    } else if(tipo === "nortenas"){
-      E.productos = [];
-      var ps = Array.isArray(r.productos) ? r.productos : [];
-      for(var i=0;i<ps.length;i++){
-        E.productos.push({ producto:ps[i].producto || "", sku:ps[i].sku || "", marca:ps[i].marca || "", registro:ps[i].registro || "",
-                           lote:"", vence:"", copias:"1", incluir:true });
-      }
-    }
-    pintar();
-    if(tipo === "nortenas" && Number(r.productos_sin_registro) > 0){ extra += " " + r.productos_sin_registro + " producto(s) sin registro en Books."; }
-    if(tipo === "encomienda" && !D.direccion){ extra += " La OV no trae dirección de entrega: escribila."; }
-    log("etq_documento notas=" + (D.notas === undefined ? "(el servidor no las manda: extrasBodega < v1.5)" : "«" + limpio(D.notas) + "»"));
-    $("docMsg").innerHTML = '<div class="aviso ok" style="margin-top:8px">Datos traídos de <b>' + esc(d.documento) + '</b>' +
-      (D.tipo === "factura" ? ' (factura)' : '') + '. Revisalos antes de imprimir.' + esc(extra) + '</div>';
-  });
-}
-
-/* ---------------- validar + armar ---------------- */
-function validar(){
-  var d = E.datos[E.tipo], cs = CAMPOS[E.tipo], faltan = [];
-  for(var i=0;i<cs.length;i++){
-    var el = $("f_" + cs[i].k);
-    if(el && el.classList){ el.classList.remove("falta"); }
-    if(cs[i].req && limpio(d[cs[i].k]) === ""){ faltan.push(cs[i].t); if(el){ el.classList.add("falta"); } }
-  }
-  if(d.bultos !== undefined && E.tipo !== "nortenas" && E.tipo !== "libre"){
-    var b = parseInt(d.bultos, 10);
-    if(isNaN(b) || b < 1 || b > 200){ faltan.push("Bultos (de 1 a 200)"); if($("f_bultos")){ $("f_bultos").classList.add("falta"); } }
-  }
-  if(E.tipo === "nortenas"){
-    var n = 0;
-    for(var k=0;k<E.productos.length;k++){ if(E.productos[k].incluir && limpio(E.productos[k].producto) !== ""){ n++; } }
-    if(n === 0){ faltan.push("al menos un producto"); }
-  }
-  return faltan;
-}
-function b64url(obj){
-  var s = unescape(encodeURIComponent(JSON.stringify(obj)));
-  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-function armarUrl(){
-  var d = E.datos[E.tipo];
-  var hoy = new Date();
-  var fecha = hoy.toLocaleDateString("es-CR") + " " + hoy.toLocaleTimeString("es-CR", { hour:"2-digit", minute:"2-digit" });
-  if(E.tipo === "alisto"){
-    return URL_ALISTO + "?ov=" + encodeURIComponent(limpio(d.documento) || "MANUAL") +
-      "&cliente=" + encodeURIComponent(limpio(d.cliente)) + "&ruta=" + encodeURIComponent(limpio(d.ruta)) +
-      "&notas=" + encodeURIComponent(limpio(d.notas)) + "&bultos=" + encodeURIComponent(String(parseInt(d.bultos, 10))) +
-      "&alistador=" + encodeURIComponent(E.usuario || "") + "&ov_id=";
-  }
-  var o = { tipo:E.tipo, fecha:fecha };
-  if(E.tipo === "encomienda"){
-    o.remitente = { nombre:limpio(d.rem_nombre), telefono:limpio(d.rem_telefono), direccion:limpio(d.rem_direccion) };
-    o.destinatario = { nombre:limpio(d.cliente), atencion:limpio(d.atencion), telefono:limpio(d.telefono), direccion:limpio(d.direccion), lugar:limpio(d.lugar) };
-    o.documento = limpio(d.documento); o.transporte = limpio(d.transporte); o.guia = limpio(d.guia);
-    o.bultos = parseInt(d.bultos, 10); o.fragil = !!d.fragil; o.notas = limpio(d.notas);
-  } else if(E.tipo === "nortenas"){
-    o.cliente = limpio(d.cliente); o.documento = limpio(d.documento); o.tamano = d.tamano || "4x2";
-    o.productos = [];
-    for(var i=0;i<E.productos.length;i++){
-      var P = E.productos[i];
-      if(!P.incluir || limpio(P.producto) === ""){ continue; }
-      o.productos.push({ producto:limpio(P.producto), registro:limpio(P.registro), lote:limpio(P.lote), vence:limpio(P.vence),
-                         sku:limpio(P.sku), marca:limpio(P.marca), copias:parseInt(P.copias, 10) || 1 });
-    }
-  } else {
-    o.texto = limpio(d.texto); o.tamano = d.tamano || "4x2"; o.copias = parseInt(d.copias, 10) || 1;
-  }
-  return URL_CARTA + "?d=" + b64url(o);
-}
-function resumenRegistro(){
-  var d = E.datos[E.tipo];
-  var r = { tipo:E.tipo, documento:limpio(d.documento), cliente:limpio(d.cliente || d.texto), ruta:limpio(d.ruta || d.transporte), bultos:0, detalle:"" };
-  if(E.tipo === "alisto" || E.tipo === "encomienda"){ r.bultos = parseInt(d.bultos, 10) || 0; }
-  if(E.tipo === "encomienda"){ r.detalle = "guia " + limpio(d.guia) + (d.fragil ? " · FRAGIL" : ""); }
-  if(E.tipo === "nortenas"){
-    var n = 0, sin = 0;
-    for(var i=0;i<E.productos.length;i++){ if(E.productos[i].incluir){ n++; if(!limpio(E.productos[i].registro)){ sin++; } } }
-    r.detalle = n + " productos" + (sin ? " · " + sin + " sin registro" : "");
-  }
-  if(E.tipo === "libre"){ r.bultos = parseInt(d.copias, 10) || 1; r.detalle = d.tamano; }
-  return r;
-}
-
-/* ---------------- imprimir ---------------- */
-function abrir(url){
-  var via = "";
   try{
-    if(window.ZOHO && ZOHO.CREATOR && ZOHO.CREATOR.UTIL && typeof ZOHO.CREATOR.UTIL.navigateParentURL === "function"){
-      ZOHO.CREATOR.UTIL.navigateParentURL({ action:"open", url:url, window:"new" });
-      via = "navigateParentURL";
-    }
-  }catch(e){ via = "navigateParentURL FALLO"; }
-  if(via === ""){
-    try{ var w = window.open(url, "_blank"); via = w ? "window.open" : "window.open bloqueado"; }catch(e2){ via = "window.open FALLO"; }
-  }
-  log("abrir " + via + " · " + url.slice(0, 120));
-}
-function imprimir(){
-  if(E.imprimiendo){ return; }
-  leerForm();
-  var faltan = validar();
-  if(faltan.length){
-    aviso("<b>Falta:</b> " + esc(faltan.join(", ")) + ".", "warn");
-    window.scrollTo(0, 0);
-    return;
-  }
-  if(E.tipo === "nortenas"){
-    var sinReg = 0;
-    for(var i=0;i<E.productos.length;i++){ if(E.productos[i].incluir && !limpio(E.productos[i].registro)){ sinReg++; } }
-    if(sinReg > 0 && !E.confirmoSinReg){
-      E.confirmoSinReg = true;
-      aviso("<b>" + sinReg + " producto(s) van sin número de registro</b> y la etiqueta dirá SIN REGISTRO. Si igual querés imprimir, tocá Imprimir otra vez.", "warn");
-      window.scrollTo(0, 0);
-      return;
-    }
-  }
-  E.confirmoSinReg = false;
-  if(E.tipo === "encomienda"){ guardarRemitente(E.datos.encomienda); }
-  var url = armarUrl();
-  E.imprimiendo = true;
-  aviso("Registrando…", "info");
-  pintar();
-  /* El registro no frena la impresion: si falla, se imprime igual y queda en el diagnostico. */
-  llamar("etq_registrar", resumenRegistro()).then(function(x){
-    E.imprimiendo = false;
-    var okReg = !x.error && x.r && Number(x.r.code) === 3000;
-    E.ultimaUrl = url;
-    abrir(url);
-    aviso(okReg ? "Listo: se abrió la página de impresión y quedó registrada." :
-                  "Se abrió la página de impresión, pero <b>no se pudo registrar</b> en LogPicking (queda en el diagnóstico).", okReg ? "ok" : "warn");
-    pintar();
-  });
-}
-
-$("btnCopiarDiag").onclick = function(){
-  var t = "Etiquetas v" + VERSION + " · " + E.servidor + " · " + E.usuario + "\n" + LOG.join("\n");
-  try{ navigator.clipboard.writeText(t); }catch(e){}
-};
-
-function arrancar(){
-  pintar();
-  if(!window.ZOHO || !ZOHO.CREATOR || !ZOHO.CREATOR.DATA){
-    aviso("Esta pantalla tiene que abrirse desde dentro de Zoho Creator (portal). Se puede llenar, pero no traer datos ni registrar.", "warn");
-    log("SDK no cargado");
-    return;
-  }
-  var seguir = function(){
-    llamar("ping").then(function(x){
-      if(x.error || !x.r || Number(x.r.code) !== 3000){
-        aviso("No se pudo hablar con el servidor (PICK_Extras). Se puede llenar a mano; traer datos y registrar no van a funcionar.", "warn");
-      } else if(!/^1\.(2|[3-9])/.test(String(x.r.version || ""))){
-        aviso("El servidor es " + esc(E.servidor) + ": falta publicar extrasBodega v1.2 para traer datos de Books y registrar.", "warn");
-      }
+    var s = String(window.location.search || "");
+    if(s.length < 2 || s.indexOf("%25") === -1){ return; }
+    var cambio = false;
+    var nuevas = s.substring(1).split("&").map(function(par){
+      var i = par.indexOf("=");
+      if(i === -1){ return par; }
+      var clave = par.substring(0, i);
+      var crudo = par.substring(i + 1);
+      if(!/%25[0-9A-Fa-f]{2}/.test(crudo)){ return par; }
+      try{
+        var valor = decodeURIComponent(decodeURIComponent(crudo.replace(/\+/g, "%20")));
+        cambio = true;
+        return clave + "=" + encodeURIComponent(valor);
+      }catch(e){ return par; }
     });
-  };
-  try{
-    if(typeof ZOHO.CREATOR.init === "function"){
-      var pi = ZOHO.CREATOR.init();
-      if(pi && typeof pi.then === "function"){ conTimeout(pi, 8000, "init").then(seguir, seguir); return; }
+    if(cambio && window.history && window.history.replaceState){
+      window.history.replaceState(null, "",
+        window.location.pathname + "?" + nuevas.join("&") + window.location.hash);
     }
-  }catch(e){ log("init " + (e && e.message)); }
-  seguir();
-}
-if(document.readyState === "loading"){ document.addEventListener("DOMContentLoaded", arrancar); } else { arrancar(); }
+  }catch(e){ /* si algo falla, la pagina sigue como antes */ }
 })();
 </script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+<style>
+    :root{
+        --label-width: 101.6mm;
+        --label-height: 50.8mm;
+        --padding: 2mm;
+        --label-top-safe: 2mm;
+    }
+
+    @page{
+        size: var(--label-width) var(--label-height);
+        margin: 0;
+    }
+
+    *{
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+
+    html, body{
+        width: 100%;
+        height: 100%;
+        font-family: 'Segoe UI', Arial, Helvetica, sans-serif;
+    }
+
+    @media screen{
+        body{
+            background: #0f172a;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+        }
+        .controles{
+            background: #fff;
+            padding: 20px 24px;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0,0,0,.2);
+            margin-bottom: 24px;
+            max-width: 520px;
+            width: 100%;
+        }
+        .controles-header{
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 12px;
+        }
+        .logo-text{
+            font-size: 24px;
+            font-weight: 800;
+        }
+        .controles h2{
+            font-size: 16px;
+            font-weight: 700;
+        }
+        .controles p{
+            font-size: 13px;
+            margin-bottom: 16px;
+            padding: 10px 12px;
+            background: #f1f5f9;
+            border-radius: 8px;
+        }
+        .controles button{
+            background: #000;
+            color: #fff;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 700;
+        }
+        .config-box{
+            font-size: 11px;
+            margin-top: 16px;
+            background: #e5e7eb;
+            padding: 10px 12px;
+            border-radius: 8px;
+            font-weight: 700;
+        }
+        .etiquetas-container{
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+            align-items: center;
+        }
+        .etiqueta-wrapper{
+            box-shadow: 0 8px 30px rgba(0,0,0,.25);
+            background: #fff;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        .etiqueta-label{
+            background: #000;
+            padding: 6px 16px;
+            font-size: 12px;
+            font-weight: 700;
+            color: #fff;
+            text-align: center;
+        }
+    }
+
+    @media print{
+        body{
+            background: #fff !important;
+            padding: 0;
+        }
+        .controles,
+        .etiqueta-label{
+            display: none !important;
+        }
+        .etiquetas-container{
+            display: block;
+        }
+        .etiqueta-wrapper{
+            width: var(--label-width);
+            height: var(--label-height);
+            page-break-after: always;
+            box-shadow: none !important;
+            margin: 0;
+            padding: 0;
+        }
+        .etiqueta-wrapper:last-child{
+            page-break-after: avoid;
+        }
+    }
+
+    .etiqueta{
+        width: var(--label-width);
+        height: var(--label-height);
+        padding: var(--padding);
+        padding-top: calc(var(--padding) + var(--label-top-safe));
+        display: flex;
+        flex-direction: column;
+        background: #fff;
+        color: #000;
+        font-weight: 700;
+    }
+
+    .header{
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        padding-bottom: 0.8mm;
+        border-bottom: 0.4mm solid #000;
+        margin-bottom: 0.8mm;
+    }
+
+    .header-left{
+        display: flex;
+        flex-direction: column;
+    }
+
+    .empresa{
+        font-size: 5mm;
+        font-weight: 800;
+        color: #000;
+        letter-spacing: 0.5mm;
+    }
+
+    .documento{
+        font-size: 4mm;
+        font-weight: 800;
+        color: #000;
+    }
+
+    .fecha-hora{
+        font-size: 2.4mm;
+        color: #000;
+        margin-top: 0.3mm;
+        font-weight: 700;
+    }
+
+    .header-right{
+        text-align: right;
+    }
+
+    .bultos-box{
+        display: flex;
+        gap: 0;
+    }
+
+    .bulto-item{
+        border: 0.3mm solid #000;
+        padding: 0.8mm 2mm;
+        text-align: center;
+        min-width: 11mm;
+        background: #fff;
+        font-weight: 700;
+    }
+
+    .bulto-item:first-child{
+        border-right: none;
+        border-radius: 1mm 0 0 1mm;
+    }
+
+    .bulto-item:last-child{
+        border-radius: 0 1mm 1mm 0;
+        background: #fff;
+    }
+
+    .bulto-item small{
+        display: block;
+        font-size: 1.9mm;
+        color: #000;
+        font-weight: 700;
+    }
+
+    .bulto-item .numero{
+        font-size: 5mm;
+        font-weight: 800;
+        line-height: 1;
+        color: #000;
+    }
+
+    .body{
+        display: flex;
+        flex: 1;
+        gap: 2mm;
+    }
+
+    .info{
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        min-width: 0;
+    }
+
+    .campo{
+        margin-bottom: 0.6mm;
+    }
+
+    .campo-label{
+        font-size: 2.3mm;
+        color: #000;
+        text-transform: uppercase;
+        letter-spacing: 0.3mm;
+        font-weight: 700;
+    }
+
+    .campo-valor{
+        font-size: 3.2mm;
+        font-weight: 700;
+        color: #000;
+        line-height: 1.25;
+        overflow: hidden;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+    }
+
+    .campo-valor.cliente{
+        font-size: 3.5mm;
+        font-weight: 800;
+    }
+
+    .campo-valor.ruta{
+        font-size: 3mm;
+        background: #fff;
+        color: #000;
+        padding: 0.6mm 2mm;
+        border-radius: 1mm;
+        border: 0.3mm solid #000;
+        display: inline-block;
+        font-weight: 800;
+    }
+
+    .notas{
+        font-size: 2.7mm;
+        color: #000;
+        background: #fff;
+        padding: 0.8mm 2mm;
+        border-radius: 0;
+        border-left: 0.3mm solid #000;
+        margin-top: 0.5mm;
+        font-weight: 700;
+    }
+
+    .notas.hidden{
+        display: none;
+    }
+
+    .qr-section{
+        width: 24mm;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        border-left: 0.3mm dashed #000;
+        padding-left: 2mm;
+    }
+
+    .qr-code{
+        width: 20mm;
+        height: 20mm;
+    }
+
+    .qr-code img,
+    .qr-code canvas{
+        width: 100% !important;
+        height: 100% !important;
+    }
+
+    .qr-text{
+        font-size: 2mm;
+        color: #000;
+        margin-top: 0.8mm;
+        text-align: center;
+        text-transform: uppercase;
+        letter-spacing: 0.2mm;
+        font-weight: 700;
+    }
+
+    .footer{
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-top: 0.3mm solid #000;
+        padding-top: 0.6mm;
+        margin-top: 0.6mm;
+        font-size: 2.5mm;
+    }
+
+    .alistador{
+        color: #000;
+        font-weight: 700;
+    }
+
+    .alistador strong{
+        color: #000;
+        font-weight: 800;
+    }
+
+    .powered{
+        font-size: 2mm;
+        color: #000;
+        font-weight: 700;
+    }
+</style>
+</head>
+
+<body>
+
+<div class="controles">
+    <div class="controles-header">
+        <span class="logo-text">VAROSA</span>
+        <h2>Sistema de Etiquetas</h2>
+    </div>
+    <p id="infoPagina">📦 Se generará una etiqueta por cada bulto de la orden.</p>
+    <div>
+        <button onclick="window.print()">🖨️ Imprimir Etiquetas</button>
+    </div>
+    <div class="config-box">
+        <strong>⚙️ Configuración de impresión:</strong><br>
+        Tamaño = User defined (101.6 × 50.8 mm) · Márgenes = Ninguno · Escala = 100%
+    </div>
+</div>
+
+<div id="etiquetasContainer" class="etiquetas-container"></div>
+
+<script>
+    // ==== MAPEO DE USUARIOS ====
+    const mapeoUsuarios = {
+        "auxiliarbodegavarosa":  "Anthony Nuñez",
+        "auxiliarbodegavarosa1": "Andrés Otéro",
+        "auxiliarbodegavarosa2": "Orlando Contreras",
+        "auxiliarbodegavarosa3": "Michael Arce",
+        "luisrodrguezjimnez1":   "Luis Rodríguez Jiménez"
+    };
+
+    function obtenerNombreUsuario(username) {
+        if (!username) return "Sin asignar";
+        const key = username.trim().toLowerCase().split('@')[0];
+        if (mapeoUsuarios[key]) {
+            return mapeoUsuarios[key];
+        }
+        if (username.includes(" ")) {
+            return username;
+        }
+        return "Sin asignar";
+    }
+
+    // ==== CREAR ETIQUETA ====
+    function crearEtiqueta(datos, nroBulto) {
+        const notasClass = datos.notas ? '' : 'hidden';
+        const notasHTML = datos.notas ? `⚠️ ${datos.notas}` : '';
+
+        return `
+        <div class="etiqueta-wrapper">
+            <div class="etiqueta-label">Etiqueta ${nroBulto} de ${datos.totalBultos} — ${datos.documento}</div>
+            <div class="etiqueta">
+
+                <div class="header">
+                    <div class="header-left">
+                        <div class="empresa">VAROSA</div>
+                        <div class="documento">${datos.documento}</div>
+                        <div class="fecha-hora">${datos.fecha} · ${datos.hora}</div>
+                    </div>
+                    <div class="header-right">
+                        <div class="bultos-box">
+                            <div class="bulto-item">
+                                <small>BULTO</small>
+                                <div class="numero">${nroBulto}</div>
+                            </div>
+                            <div class="bulto-item">
+                                <small>DE</small>
+                                <div class="numero">${datos.totalBultos}</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="body">
+                    <div class="info">
+                        <div>
+                            <div class="campo">
+                                <div class="campo-label">Cliente</div>
+                                <div class="campo-valor cliente">${datos.cliente}</div>
+                            </div>
+                            <div class="campo">
+                                <div class="campo-label">Ruta de entrega</div>
+                                <div class="campo-valor ruta">${datos.ruta}</div>
+                            </div>
+                        </div>
+                        <div class="notas ${notasClass}">${notasHTML}</div>
+                    </div>
+                    <div class="qr-section">
+                        <div class="qr-code" id="qr-${nroBulto}"></div>
+                        <div class="qr-text">Escanear</div>
+                    </div>
+                </div>
+
+                <div class="footer">
+                    <div class="alistador">Alistó: <strong>${datos.alistador}</strong></div>
+                    <div class="powered">varosa.cr</div>
+                </div>
+
+            </div>
+        </div>`;
+    }
+
+    // ==== QR: la libreria qrcodejs revienta con tildes y no dibuja nada
+    // (queda un cuadro negro). Solo para el TEXTO DEL QR se quitan las tildes;
+    // lo que se imprime en la etiqueta conserva sus tildes. ====
+    function soloASCII(texto) {
+        var t = String(texto == null ? "" : texto);
+        try { t = t.normalize("NFD").replace(/[\u0300-\u036f]/g, ""); } catch (e) {}
+        return t.replace(/[^\x20-\x7E]/g, "");
+    }
+
+    // ==== GENERAR QR (formato compatible con factura) ====
+    function generarQR(elementId, datos, nroBulto) {
+        // Formato compatible con QR de factura Books
+        // $OV:id $R:ruta $A:alistador $B:bulto/total
+        const qrData = `$OV:${soloASCII(datos.ovId)} $R:${soloASCII(datos.ruta)} $A:${soloASCII(datos.alistadorUsername)} $B:${nroBulto}/${datos.totalBultos}`;
+
+        const element = document.getElementById(elementId);
+        if (element) {
+            new QRCode(element, {
+                text: qrData,
+                width: 80,
+                height: 80,
+                colorDark: "#000000",
+                colorLight: "#ffffff",
+                correctLevel: QRCode.CorrectLevel.M
+            });
+        }
+    }
+
+    // ==== GENERAR TODAS LAS ETIQUETAS ====
+    function generarEtiquetas(datos) {
+        const container = document.getElementById("etiquetasContainer");
+        container.innerHTML = "";
+
+        for (let i = 1; i <= datos.totalBultos; i++) {
+            container.insertAdjacentHTML("beforeend", crearEtiqueta(datos, i));
+        }
+
+        setTimeout(() => {
+            for (let i = 1; i <= datos.totalBultos; i++) {
+                generarQR(`qr-${i}`, datos, i);
+            }
+        }, 100);
+
+        const bultoText = datos.totalBultos === 1 ? 'etiqueta' : 'etiquetas';
+        document.getElementById("infoPagina").innerHTML =
+            `📦 <strong>${datos.totalBultos}</strong> ${bultoText} para: <strong>${datos.cliente}</strong>`;
+    }
+
+    // ==== CARGAR DESDE URL ====
+    function cargarDesdeURL() {
+        const p = new URLSearchParams(window.location.search);
+
+        if (!p.has("ov")) {
+            // Demo por si se abre sin parámetros
+            generarEtiquetas({
+                documento: "SO-08194",
+                fecha: "09/12/2025",
+                hora: "07:15 p.m.",
+                ruta: "FORTUNA - CASTILLO",
+                cliente: "NAYARA HOTELS SRL",
+                notas: "",
+                alistador: obtenerNombreUsuario("auxiliarbodegavarosa1"),
+                alistadorUsername: "auxiliarbodegavarosa1",
+                totalBultos: 2,
+                ovId: "4809466000000261034" // ID de Creator (demo)
+            });
+            return;
+        }
+
+        const ahora = new Date();
+        const fechaDefault = ahora.toLocaleDateString('es-CR');
+        const horaDefault = ahora.toLocaleTimeString('es-CR', {
+            hour: '2-digit',
+            minute: '2-digit'
+        });
+
+        const total = parseInt(p.get("bultos") || "1", 10);
+        const alistadorRaw = p.get("alistador") || p.get("user") || "";
+
+        const datos = {
+            documento: p.get("ov") || "",
+            fecha: p.get("fecha") || fechaDefault,
+            hora: p.get("hora") || horaDefault,
+            ruta: p.get("ruta") || "",
+            cliente: p.get("cliente") || "",
+            notas: p.get("notas") || "",
+            alistador: obtenerNombreUsuario(alistadorRaw),
+            alistadorUsername: alistadorRaw, // Username original para el QR
+            totalBultos: isNaN(total) ? 1 : total,
+            ovId: p.get("ov_id") || "" // ID de Creator para trazabilidad
+        };
+
+        generarEtiquetas(datos);
+    }
+
+    document.addEventListener("DOMContentLoaded", cargarDesdeURL);
+</script>
+
 </body>
 </html>
